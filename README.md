@@ -41,13 +41,16 @@ version can be applied again on purpose. Every order keeps the import and line i
 
 ## How it works
 
-One import goes through these steps. Each step is a background job, so the page polls the import and never waits
-on a long request.
+Upload, review and apply are requests that return at once. Inspection and apply run as background jobs, and the
+page polls the import while they work.
 
-1. **Upload.** `POST /api/v1/sources/:id/imports` takes a multipart file of up to 50 MB. It sniffs the first bytes
-   and refuses zip, PDF, OLE and other binaries, then stores the file (Active Storage) and its SHA-256. If that checksum is already
-   live for the source, it answers with the earlier import (`duplicate`) and writes nothing. Otherwise the import
-   is `queued`.
+1. **Upload.** `POST /api/v1/sources/:id/imports` takes a multipart file of up to 50 MB, at most 30 uploads a
+   minute per user. The content type must be one that browsers send for CSV (`text/csv`, `text/plain`, the Excel label,
+   `application/octet-stream` and a few more), since the bytes decide. The first 8 KB are sniffed: zip, PDF,
+   OLE, empty files and NUL bytes without a UTF-16 byte order mark are refused. The file is stored (Active Storage)
+   with its SHA-256. If those bytes are already a live import of the source, the answer is a new import marked
+   `duplicate` that points at the earlier one. It copies its counts and writes no orders. Otherwise the import is
+   `queued`.
 2. **Inspect** (`InspectJob`). The job reads the dialect from a 64 KB sample: encoding, separator, decimal mark
    and date order. It maps the header aliases (`E-mail`, `Order ID`, ...) to the canonical columns, runs every row
    through the strict parsers and the row checker, and compares each row's digest with the stored order. Each row
@@ -55,26 +58,31 @@ on a long request.
    the file itself raises a question (a guessed encoding, say), the import goes to `review`; otherwise it goes to
    `ready`. A file that cannot be read as CSV at all (broken quoting, no rows) goes to `failed` with the line.
 3. **Review.** The page groups the problems by field and code, with line numbers and masked sample values, and
-   asks one question per open ambiguity. An answer (`POST .../resolutions`) becomes a rule on the source, and the
-   file is inspected again under it.
+   asks one question per open ambiguity. An answer (`POST .../resolutions`) becomes a rule on the source and puts
+   the import back to `queued`, so the file is inspected again under the rule.
 4. **Apply** (`ApplyJob`, after `POST .../apply`). The job writes only the rows marked `create` or `update`, in
    batches of 1000. Each batch is one `COPY` into a staging table and one `INSERT ... ON CONFLICT DO UPDATE`, and
    it commits its orders, its counts and its cursor together. The import is `applying` until it is `done`.
-5. **Reconcile.** After the last batch, one query checks the stored orders against the accepted rows. The result
-   is stored on the import and shown on its page.
-6. **Export** (optional, `bin/rails lake:export`). Each applied import becomes a batch for Spark and Delta Lake;
-   see "Moving it to a lakehouse".
+5. **Reconcile.** At the end of the apply job, a check compares the stored orders with the accepted rows and the
+   counts. The result is stored on the import and shown on its page.
+6. **Export** (optional, `bin/rails lake:export`). Each import that wrote orders becomes a batch for Spark and
+   Delta Lake, written under `var/lake/exports`; see "Moving it to a lakehouse".
 
 ```text
-queued -> inspecting -> review <-> (answer, inspect again) -> ready -> applying -> done
-              |                                                          |
-              +------------------------- failed <------------------------+
-duplicate: the same bytes again, nothing written
-superseded: an applied version that a later applied version replaced; uploading it again re-applies it
+            +-------- an answer, or another apply of the same source ---------+
+            v                                                                  |
+upload -> queued -> inspecting -> review / ready --------- apply ---------> applying -> done -> superseded
+            ^           |                                                      |
+            +-----------+---- the source was written meanwhile: inspect again -+
+any job error -> failed
+duplicate: the same bytes as a live import; nothing written
+superseded: a done import that a later done import overtook, marked when its bytes are uploaded again;
+            that upload starts a new import of them
 ```
 
-A sweeper (`SweepJob`, every 10 minutes) restarts any import stuck in `queued`, `inspecting` or `applying` for 30
-minutes.
+Both jobs share `StageJob`: each runs as resumable steps (`ActiveJob::Continuable`), one stage job per source at a
+time, and an apply holds its source until it is done or failed. A sweeper (`SweepJob`, every 10 minutes) restarts
+any import stuck in `queued`, `inspecting` or `applying` for 30 minutes.
 
 ## Architecture
 
@@ -92,8 +100,8 @@ minutes.
     └─ lake:export ── gzip NDJSON + manifest ── PySpark + Delta Lake (lakehouse/)
 ```
 
-- There is one database and no Redis. Jobs, locks (`pg_advisory_xact_lock` per source) and metrics all live in
-  Postgres, so a crash leaves nothing to rebuild.
+- One Postgres server and no Redis. The app data and the Solid Queue jobs are two databases on it; locks
+  (`pg_advisory_xact_lock` per source) and the metrics are read from it too, so a crash leaves nothing to rebuild.
 - The API is split into Packwerk packs with privacy on: a pack can call another only through that pack's
   `app/public`, and `bin/packwerk check` fails the build on any other reference.
 
@@ -136,7 +144,8 @@ scripts/, tests/scripts/, .claude/   the agent harness (see "How the code was wr
 
 ## Run it
 
-You need Docker with Compose. Ruby, Node and Postgres run inside the containers.
+You need Docker with Compose. The app runs inside the containers. The web checks and the end-to-end tests below run
+on the host and need Node 24 (`npm --prefix web ci`, and `npx --prefix web playwright install chromium` once).
 
 ```sh
 docker compose up -d --wait
@@ -169,9 +178,9 @@ http://localhost:5173 and sign in as `demo@example.com` / `demo-password-1` (dev
 The tests: `docker compose exec api bin/ci` (the whole API gate), `npm --prefix web run check` (types, lint, unit
 tests), and `npm --prefix web run e2e` with the stack up. `docker compose down` stops everything; add `-v` to drop
 the database too. Development keys and passwords are in the compose file and in `config/environments/development.rb`
-and are not secrets. Production reads the encryption keys from `AR_ENCRYPTION_PRIMARY_KEY` and
-`AR_ENCRYPTION_DETERMINISTIC_KEY`, the allowed page origins from `APP_ORIGINS`, and the metrics token from
-`METRICS_TOKEN`.
+and are not secrets. Production needs `AR_ENCRYPTION_PRIMARY_KEY`, `AR_ENCRYPTION_DETERMINISTIC_KEY` and
+`AR_ENCRYPTION_KEY_DERIVATION_SALT` (it will not boot without them), the page origins in `APP_ORIGINS`, the host
+names in `APP_HOSTS`, and `METRICS_TOKEN` to turn on `/metrics` (it answers 404 without one).
 
 | Endpoint | What it does |
 |---|---|
@@ -182,6 +191,7 @@ and are not secrets. Production reads the encryption keys from `AR_ENCRYPTION_PR
 | `GET /api/v1/imports/:id/issues`, `.../rows?status=` | problems grouped by field and code; rows by status |
 | `POST /api/v1/imports/:id/resolutions`, `.../apply` | settle an ambiguity as a source rule; apply |
 | `GET /api/v1/orders` | stored orders, masked, newest first, with their import and line |
+| `GET /up`, `GET /api/v1/status`, `GET /metrics` | health check, API status, Prometheus metrics (bearer token) |
 
 The full contract with every response and error is `api/swagger/v1/openapi.yaml`.
 
