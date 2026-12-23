@@ -1,6 +1,6 @@
 [extend]
 useDefault = true
 
-[[allowlists]]
+[allowlist]
 description = "Generated gem signatures carry the gems' own documentation examples"
 paths = ['''api/sorbet/rbi/gems/''']

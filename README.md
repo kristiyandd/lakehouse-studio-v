@@ -39,19 +39,113 @@ Before anything is written, the screen shows what applying will do: orders to cr
 bytes uploaded twice are a duplicate. A new version updates only the orders whose content changed, and an older
 version can be applied again on purpose. Every order keeps the import and line it came from.
 
+## How it works
+
+One import goes through these steps. Each step is a background job, so the page polls the import and never waits
+on a long request.
+
+1. **Upload.** `POST /api/v1/sources/:id/imports` takes a multipart file of up to 50 MB. It sniffs the first bytes
+   and refuses zip, PDF, OLE and other binaries, then stores the file (Active Storage) and its SHA-256. If that checksum is already
+   live for the source, it answers with the earlier import (`duplicate`) and writes nothing. Otherwise the import
+   is `queued`.
+2. **Inspect** (`InspectJob`). The job reads the dialect from a 64 KB sample: encoding, separator, decimal mark
+   and date order. It maps the header aliases (`E-mail`, `Order ID`, ...) to the canonical columns, runs every row
+   through the strict parsers and the row checker, and compares each row's digest with the stored order. Each row
+   ends up `accepted`, `rejected` or `ambiguous`, marked `create`, `update` or `same`. If any row is ambiguous or
+   the file itself raises a question (a guessed encoding, say), the import goes to `review`; otherwise it goes to
+   `ready`. A file that cannot be read as CSV at all (broken quoting, no rows) goes to `failed` with the line.
+3. **Review.** The page groups the problems by field and code, with line numbers and masked sample values, and
+   asks one question per open ambiguity. An answer (`POST .../resolutions`) becomes a rule on the source, and the
+   file is inspected again under it.
+4. **Apply** (`ApplyJob`, after `POST .../apply`). The job writes only the rows marked `create` or `update`, in
+   batches of 1000. Each batch is one `COPY` into a staging table and one `INSERT ... ON CONFLICT DO UPDATE`, and
+   it commits its orders, its counts and its cursor together. The import is `applying` until it is `done`.
+5. **Reconcile.** After the last batch, one query checks the stored orders against the accepted rows. The result
+   is stored on the import and shown on its page.
+6. **Export** (optional, `bin/rails lake:export`). Each applied import becomes a batch for Spark and Delta Lake;
+   see "Moving it to a lakehouse".
+
+```text
+queued -> inspecting -> review <-> (answer, inspect again) -> ready -> applying -> done
+              |                                                          |
+              +------------------------- failed <------------------------+
+duplicate: the same bytes again, nothing written
+superseded: an applied version that a later applied version replaced; uploading it again re-applies it
+```
+
+A sweeper (`SweepJob`, every 10 minutes) restarts any import stuck in `queued`, `inspecting` or `applying` for 30
+minutes.
+
+## Architecture
+
+```text
+ browser ── React SPA (Vite in dev; nginx with a strict CSP for the built page)
+    │  /api/v1  JSON, cookie session, Origin check on writes
+    ▼
+ Rails 8.1 API (Puma) ── Packwerk packs ──────────────┐
+    │  enqueue                                        │  SQL
+    ▼                                                 ▼
+ Solid Queue worker (bin/jobs): Inspect, Apply,    Postgres 18: users, sources, imports, import_rows,
+ Sweep; the queue is a Postgres database too       customers, orders (PII encrypted), queue tables
+    │
+    ├─ GET /metrics ── Prometheus (alert rules in ops/prometheus)
+    └─ lake:export ── gzip NDJSON + manifest ── PySpark + Delta Lake (lakehouse/)
+```
+
+- There is one database and no Redis. Jobs, locks (`pg_advisory_xact_lock` per source) and metrics all live in
+  Postgres, so a crash leaves nothing to rebuild.
+- The API is split into Packwerk packs with privacy on: a pack can call another only through that pack's
+  `app/public`, and `bin/packwerk check` fails the build on any other reference.
+
+| Pack | Owns |
+|---|---|
+| `quality` | pure Ruby, Sorbet `strict`: dialect detection, strict field parsers, the row checker. No database. |
+| `imports` | sources and their rules, imports, import rows; upload, review, apply, reconcile, lake export; the jobs |
+| `records` | customers and orders, the set-based merge, the audit of stored orders, masking, keyset listing, export reads |
+| `identity` | users and sessions |
+| `platform` | base classes, `COPY` helper, keyset pager |
+
+The web app uses React 19, TypeScript, TanStack Query and a small router of its own. It is organised by feature
+(`auth`, `sources`, `imports`, `orders`); `shared/` holds the HTTP client, the query keys, formatting and UI
+states. The response types are checked at compile time against types generated from the API's OpenAPI file.
+
+## Project structure
+
+```text
+api/                      Rails API
+  app/controllers/api/v1/   HTTP layer: params, status codes, JSON shapes
+  packs/<pack>/app/         models, domain classes, jobs; public/ is the pack's API
+  packs/<pack>/spec/        the pack's own specs
+  spec/requests/            request specs: flows, edges, cross-user access, rswag contract
+  spec/fixtures/files/hard_cases/   19 hostile files with expected outcomes
+  script/generate_orders.rb the large-file generator for the measurements
+  swagger/v1/openapi.yaml   the API contract, generated by the rswag specs
+web/                      React SPA
+  src/features/             one folder per screen area, with its tests
+  src/shared/               HTTP client, query keys, router, UI pieces
+  src/generated/            types generated from openapi.yaml
+  e2e/                      Playwright tests, run on the dev server and on the nginx build
+  deploy/                   nginx config, security headers and the production image
+lakehouse/                PySpark + Delta handoff, its tests and an end-to-end script
+ops/prometheus/           alert rules, their tests and a dev scrape config
+samples/                  the two demo files of the walkthrough
+docs/                     decisions, runbook, rule checklists
+scripts/, tests/scripts/, .claude/   the agent harness (see "How the code was written")
+.github/workflows/ci.yml  CI: API, web, e2e on both builds, alerts, lakehouse, harness, secret scan
+```
+
 ## Run it
+
+You need Docker with Compose. Ruby, Node and Postgres run inside the containers.
 
 ```sh
 docker compose up -d --wait
 docker compose exec api bin/rails db:seed
 ```
 
-Open http://localhost:5173 and sign in as `demo@example.com` / `demo-password-1` (development only). Upload
+The first start installs the gems and npm packages inside the containers, which takes a few minutes. Open
+http://localhost:5173 and sign in as `demo@example.com` / `demo-password-1` (development only). Upload
 `samples/sofia-shop.csv`, confirm the encoding, apply, then upload `samples/sofia-shop-v2.csv`.
-
-The first start installs the gems and npm packages inside the containers, which takes a few minutes. The
-production build of the page runs behind nginx with a strict content policy:
-`docker compose --profile prod up -d --build web-prod`, then http://localhost:8080.
 
 | Step | Result |
 |---|---|
@@ -61,6 +155,35 @@ production build of the page runs behind nginx with a strict content policy:
 | the same file again | duplicate of the first import, nothing written |
 | `sofia-shop-v2.csv` | encoding not asked again; 1 to create, 1 to update, 5 unchanged |
 | `customers` table | ciphertext only |
+
+| Service | Port | Started by |
+|---|---|---|
+| `web` (Vite dev server, proxies `/api` to the API) | 5173 | `docker compose up` |
+| `api` (Rails, Puma) | 3000 | `docker compose up` |
+| `jobs` (Solid Queue worker) | none | `docker compose up` |
+| `db` (Postgres 18) | inside the network | `docker compose up` |
+| `web-prod` (nginx with the built page) | 8080 | `docker compose --profile prod up -d --build web-prod` |
+| `prometheus` | 9090 | `docker compose --profile metrics up -d` |
+| `lakehouse` (PySpark + Delta) | none | `lakehouse/e2e.sh`, or `docker compose --profile lakehouse run --rm lakehouse ...` |
+
+The tests: `docker compose exec api bin/ci` (the whole API gate), `npm --prefix web run check` (types, lint, unit
+tests), and `npm --prefix web run e2e` with the stack up. `docker compose down` stops everything; add `-v` to drop
+the database too. Development keys and passwords are in the compose file and in `config/environments/development.rb`
+and are not secrets. Production reads the encryption keys from `AR_ENCRYPTION_PRIMARY_KEY` and
+`AR_ENCRYPTION_DETERMINISTIC_KEY`, the allowed page origins from `APP_ORIGINS`, and the metrics token from
+`METRICS_TOKEN`.
+
+| Endpoint | What it does |
+|---|---|
+| `GET/POST/DELETE /api/v1/session` | who is signed in, sign in, sign out |
+| `GET/POST /api/v1/sources` | list sources with their rules, add one |
+| `POST /api/v1/sources/:id/imports` | upload a file |
+| `GET /api/v1/imports`, `GET /api/v1/imports/:id` | list imports (keyset pages), one import with dialect, counts, diff |
+| `GET /api/v1/imports/:id/issues`, `.../rows?status=` | problems grouped by field and code; rows by status |
+| `POST /api/v1/imports/:id/resolutions`, `.../apply` | settle an ambiguity as a source rule; apply |
+| `GET /api/v1/orders` | stored orders, masked, newest first, with their import and line |
+
+The full contract with every response and error is `api/swagger/v1/openapi.yaml`.
 
 ## How each part of the problem is handled
 
@@ -161,26 +284,15 @@ are in no batch yet, so the per-source comparison is only meaningful when no imp
 
 Failure modes on both sides, how each is detected, and what to do: `docs/runbook.md`.
 
-## Built with
+## Security
 
-Rails 8.1 API (Ruby 4.0, Postgres 18, Solid Queue) and React 19 + TypeScript (Vite, TanStack Query). The API is
-split into Packwerk packs with privacy on; a pack exposes only `app/public`.
-
-| Pack | Owns |
-|---|---|
-| `quality` | pure Ruby, Sorbet `strict`: dialect detection, strict field parsers, the row checker. No database. |
-| `imports` | sources and their rules, imports, import rows; upload, review, apply, reconcile, lake export; the jobs |
-| `records` | customers and orders, the set-based merge, the audit of stored orders, masking, keyset listing, export reads |
-| `identity` | users and sessions |
-| `platform` | base classes, `COPY` helper, keyset pager |
-
-Security: `httpOnly` `SameSite=Strict` session cookie, `Origin` check on writes, rate limits on sign-in (per account,
+`httpOnly` `SameSite=Strict` session cookie, `Origin` check on writes, rate limits on sign-in (per account,
 keyed by an HMAC of the email, and more loosely per address) and on upload (per user, so an office behind one address
 does not share one limit), every query scoped to the user (another user's data is a 404), uploads sniffed (zip, PDF,
 NUL bytes refused), bodies over 50 MB refused before reading, formulas stored as text and flagged. The built page
 is served by nginx with a strict content policy, no framing, `nosniff` and `no-referrer` (`web/deploy`).
 
-### How the code was written
+## How the code was written
 
 The project was built with an AI coding agent working inside a harness of hard checks:
 
