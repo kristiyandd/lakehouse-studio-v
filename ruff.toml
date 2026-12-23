@@ -1,0 +1,19 @@
+line-length = 120
+target-version = "py313"
+include = ["scripts/**/*.py", "tests/**/*.py", "lakehouse/**/*.py"]
+
+[lint]
+select = ["F", "E", "W", "I", "N", "UP", "B", "A", "C4", "SIM", "RUF", "T20", "ANN", "S", "PL", "PT", "PTH", "DTZ",
+          "TRY", "RET", "ARG", "C90", "BLE", "LOG", "G", "ERA", "PERF", "PIE", "EM", "PGH"]
+
+[lint.per-file-ignores]
+"lakehouse/**" = ["N812"]
+"{tests,lakehouse/tests}/**" = ["S101", "PLR2004", "ANN", "S603", "ARG001", "ARG002", "TRY003", "S311", "S608", "RUF001", "EM"]
+
+[lint.mccabe]
+max-complexity = 10
+
+[lint.pylint]
+max-args = 6
+max-branches = 12
+max-statements = 50

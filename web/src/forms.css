@@ -1,0 +1,127 @@
+.signin {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+}
+
+.signin-card {
+  width: min(24rem, 100%);
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-panel);
+  padding: 2rem;
+}
+
+.signin-card .button {
+  width: 100%;
+}
+
+.inline-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0 1rem;
+}
+
+.inline-form h2 {
+  flex-basis: 100%;
+}
+
+.inline-form .field-error {
+  flex-basis: 100%;
+}
+
+.source-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.source-row {
+  display: grid;
+  grid-template-columns: minmax(10rem, 1.5fr) 7rem minmax(10rem, 1fr) minmax(10rem, 1.5fr);
+  gap: 1rem;
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--rule);
+  align-items: baseline;
+}
+
+.source-name {
+  font-weight: 600;
+}
+
+.rules {
+  font-size: var(--step--1);
+}
+
+.rule-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.inline-heading {
+  margin: 0;
+  font-size: var(--step-0);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.chips li {
+  background: var(--accent-wash);
+  color: var(--accent);
+  border-radius: 999px;
+  padding: 0.125rem 0.75rem;
+  font-size: var(--step--1);
+  font-weight: 600;
+}
+
+.dropzone {
+  border: 2px dashed var(--rule-strong);
+  border-radius: var(--radius-panel);
+  padding: 2rem;
+  text-align: center;
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+}
+
+.dropzone p {
+  margin: 0;
+}
+
+.dropzone[data-state="dragging"] {
+  border-color: var(--accent);
+  background: var(--accent-wash);
+}
+
+.dropzone[data-state="invalid"],
+.dropzone[data-state="failed"] {
+  border-color: var(--error);
+}
+
+.visually-hidden-input:focus-visible + .file-button {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 40rem) {
+  .source-row {
+    grid-template-columns: 1fr;
+    gap: 0.25rem;
+  }
+
+  .topbar {
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+}

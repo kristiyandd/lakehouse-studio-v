@@ -1,0 +1,8 @@
+enforce_dependencies: true
+enforce_privacy: true
+dependencies:
+  - packs/platform
+  - packs/identity
+  - packs/imports
+  - packs/quality
+  - packs/records

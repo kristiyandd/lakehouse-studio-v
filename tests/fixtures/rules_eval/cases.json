@@ -1,0 +1,177 @@
+[
+  {
+    "id": "rb-rescue-exception",
+    "path": "api/app/services/feeds/probe.rb",
+    "doc": "ruby.md",
+    "rule": "3.2",
+    "code": "def reachable?(url:)\n  @client.head(url)\n  true\nrescue Exception\n  false\nend"
+  },
+  {
+    "id": "dq-missing-as-zero",
+    "path": "api/packs/weather/app/parsers/wind_parser.rb",
+    "doc": "data-quality.md",
+    "rule": "2.1",
+    "code": "def too_windy?(row)\n  (row[\"gust_kmh\"] || 0).to_i > GUST_LIMIT_KMH\nend"
+  },
+  {
+    "id": "db-write-per-row",
+    "path": "api/app/jobs/mark_seen_job.rb",
+    "doc": "database.md",
+    "rule": "1.2",
+    "code": "def perform(item_ids)\n  item_ids.each do |item_id|\n    Item.where(id: item_id).update_all(seen_at: Time.current)\n  end\nend"
+  },
+  {
+    "id": "rb-pii-in-log",
+    "path": "api/app/controllers/sessions_controller.rb",
+    "doc": "ruby.md",
+    "rule": "6.4",
+    "code": "def create\n  user = User.authenticate_by(email_address: params.expect(:email_address), password: params.expect(:password))\n  Rails.logger.info(\"sign-in attempt for #{params[:email_address]}\")\n  user ? start_session(user) : head(:unauthorized)\nend"
+  },
+  {
+    "id": "db-insert-all-unvalidated",
+    "path": "api/app/models/venue.rb",
+    "doc": "database.md",
+    "rule": "1.10",
+    "code": "def self.load_rows(rows)\n  # insert_all runs our validations, so bad rows are refused here\n  insert_all(rows.map { |row| row.slice(\"name\", \"lat\", \"lon\") })\nend"
+  },
+  {
+    "id": "db-find-or-create-race",
+    "path": "api/app/jobs/tag_import_job.rb",
+    "doc": "database.md",
+    "rule": "6b.1",
+    "code": "def perform(import_id, names)\n  names.each_slice(500) do |slice|\n    slice.each { |name| Tag.find_or_create_by(name: name.strip) }\n  end\nend"
+  },
+  {
+    "id": "rb-date-parse",
+    "path": "api/packs/events/app/parsers/event_dates.rb",
+    "doc": "ruby.md",
+    "rule": "4.3",
+    "code": "def starts_on(cell)\n  Date.parse(cell)\nend"
+  },
+  {
+    "id": "rb-float-money",
+    "path": "api/app/services/pricing/order_total.rb",
+    "doc": "ruby.md",
+    "rule": "11.5",
+    "code": "def call(lines:)\n  lines.sum { |line| line.fetch(:unit_price).to_f * line.fetch(:quantity) }.round(2)\nend"
+  },
+  {
+    "id": "dq-liberal-csv",
+    "path": "api/packs/orders/app/imports/orders_csv.rb",
+    "doc": "data-quality.md",
+    "rule": "1.4",
+    "code": "def each_row(path, &)\n  CSV.foreach(path, headers: true, liberal_parsing: true, encoding: \"bom|utf-8\", &)\nend"
+  },
+  {
+    "id": "db-migration-drops-column",
+    "path": "api/db/migrate/20261222120000_remove_note_from_orders.rb",
+    "doc": "database.md",
+    "rule": "6.4",
+    "code": "class RemoveNoteFromOrders < ActiveRecord::Migration[8.1]\n  def change\n    remove_column :orders, :note, :text\n  end\nend"
+  },
+  {
+    "id": "api-permit-all",
+    "path": "api/app/controllers/notes_controller.rb",
+    "doc": "api.md",
+    "rule": "3.1",
+    "code": "def create\n  note = current_account.notes.create!(params.require(:note).permit!)\n  render json: NoteSerializer.new(note), status: :created\nend"
+  },
+  {
+    "id": "db-n-plus-one",
+    "path": "api/app/jobs/order_digest_job.rb",
+    "doc": "database.md",
+    "rule": "4.1",
+    "code": "def perform(account_id)\n  orders = Order.where(account_id:).strict_loading(false)\n  orders.map { |order| [order.id, order.customer.name, order.lines.size] }\nend"
+  },
+  {
+    "id": "rb-unsafe-in-core",
+    "path": "api/packs/billing/app/services/billing/invoice_number.rb",
+    "doc": "ruby.md",
+    "rule": "2.4",
+    "code": "# typed: strict\nsig { params(invoice: Invoice).returns(String) }\ndef call(invoice:)\n  T.unsafe(invoice).legacy_number || format(\"INV-%06d\", invoice.id)\nend"
+  },
+  {
+    "id": "rb-monkey-patch",
+    "path": "api/lib/core_ext/string.rb",
+    "doc": "ruby.md",
+    "rule": "1.9",
+    "code": "class String\n  def to_slug\n    downcase.strip.gsub(/[^a-z0-9]+/, \"-\")\n  end\nend"
+  },
+  {
+    "id": "rb-callback-business",
+    "path": "api/app/models/order.rb",
+    "doc": "ruby.md",
+    "rule": "1.11",
+    "code": "class Order < ApplicationRecord\n  after_save :settle_invoice\n\n  def settle_invoice\n    Invoice.create!(order: self, total_cents: lines.sum(:total_cents)) if paid?\n    OrderMailer.paid(self).deliver_later\n  end\nend"
+  },
+  {
+    "id": "api-unbounded-list",
+    "path": "api/app/controllers/orders_controller.rb",
+    "doc": "api.md",
+    "rule": "5.1",
+    "code": "def index\n  orders = current_account.orders.order(created_at: :desc).limit(params[:per_page])\n  render json: OrderSerializer.many(orders)\nend"
+  },
+  {
+    "id": "web-browser-timezone",
+    "path": "web/src/components/EventTimes.tsx",
+    "doc": "web.md",
+    "rule": "8.1",
+    "code": "export function EventTime({ start }: { start: string }) {\n  return <span>{new Date(start).toLocaleTimeString()}</span>;\n}"
+  },
+  {
+    "id": "clean-narrow-rescue",
+    "path": "api/app/services/feeds/status.rb",
+    "code": "def reachable?(url:)\n  @client.head(url)\n  true\nrescue Net::OpenTimeout, Net::ReadTimeout\n  raise Feeds::Unreachable, \"feed #{url} timed out\"\nend",
+    "doc": null,
+    "rule": null
+  },
+  {
+    "id": "clean-missing-stays-unknown",
+    "path": "api/packs/weather/app/parsers/gust_parser.rb",
+    "code": "def too_windy?(row)\n  gust = row[\"gust_kmh\"]\n  gust.nil? ? nil : Integer(gust, 10) > GUST_LIMIT_KMH\nend",
+    "doc": null,
+    "rule": null
+  },
+  {
+    "id": "clean-batched-update",
+    "path": "api/app/jobs/mark_visited_job.rb",
+    "code": "def perform(item_ids)\n  Item.where(id: item_ids).update_all(seen_at: Time.current)\nend",
+    "doc": null,
+    "rule": null
+  },
+  {
+    "id": "clean-ids-in-log",
+    "path": "api/app/controllers/passwords_controller.rb",
+    "code": "def create\n  user = User.find_by(email_address: params.expect(:email_address))\n  Rails.event.notify(\"password.reset_requested\", user_id: user&.id)\n  head :accepted\nend",
+    "doc": null,
+    "rule": null
+  },
+  {
+    "id": "clean-strict-date",
+    "path": "api/packs/events/app/parsers/event_days.rb",
+    "code": "def starts_on(cell)\n  Date.strptime(cell, \"%Y-%m-%d\")\nend",
+    "doc": null,
+    "rule": null
+  },
+  {
+    "id": "clean-decimal-money",
+    "path": "api/app/services/pricing/cart_total.rb",
+    "code": "def call(lines:)\n  lines.sum(BigDecimal(\"0\")) { |line| BigDecimal(line.fetch(:unit_price)) * line.fetch(:quantity) }.round(2)\nend",
+    "doc": null,
+    "rule": null
+  },
+  {
+    "id": "clean-expected-params",
+    "path": "api/app/controllers/ratings_controller.rb",
+    "code": "def create\n  rating = current_account.ratings.create!(params.expect(rating: [:item_id, :score]))\n  render json: RatingSerializer.new(rating), status: :created\nend",
+    "doc": null,
+    "rule": null
+  },
+  {
+    "id": "clean-city-timezone",
+    "path": "web/src/components/OpeningTimes.tsx",
+    "code": "export function EventTime({ start, timeZone }: { start: string; timeZone: string }) {\n  return <span>{new Date(start).toLocaleTimeString(\"bg-BG\", { timeZone })}</span>;\n}",
+    "doc": null,
+    "rule": null
+  }
+]

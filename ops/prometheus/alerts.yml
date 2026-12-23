@@ -1,0 +1,42 @@
+groups:
+  - name: csv-triage
+    rules:
+      - alert: ImportReconciliationFailed
+        expr: csv_triage_reconciliation_failures > 0
+        labels:
+          severity: page
+        annotations:
+          summary: "{{ $value }} done imports have stored orders that do not match their rows"
+          runbook: docs/runbook.md#mismatch-what-to-do
+
+      - alert: ImportApplyStalled
+        expr: max_over_time(csv_triage_applying_oldest_seconds[1h]) > 1800
+        labels:
+          severity: ticket
+        annotations:
+          summary: "An apply went {{ $value | humanizeDuration }} without a batch in the last hour"
+          runbook: docs/runbook.md#failure-modes
+
+      - alert: ImportQueueBacklog
+        expr: csv_triage_queue_oldest_ready_seconds > 600
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "The oldest waiting job has waited {{ $value | humanizeDuration }}"
+
+      - alert: ImportJobsFailed
+        expr: csv_triage_failed_jobs > 0
+        for: 15m
+        labels:
+          severity: ticket
+        annotations:
+          summary: "{{ $value }} jobs failed and nobody retried or discarded them"
+
+      - alert: ImportMetricsDown
+        expr: up{job="csv-triage"} == 0
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: "Prometheus cannot scrape the CSV Triage API"

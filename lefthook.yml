@@ -1,0 +1,43 @@
+pre-commit:
+  parallel: false
+  commands:
+    gitleaks:
+      run: gitleaks git --staged --redact --no-banner
+    file-length:
+      run: python scripts/check_file_length.py {staged_files}
+    rubocop:
+      root: api/
+      glob: "*.{rb,rake}"
+      run: docker compose run --rm -T --no-deps api bin/rubocop --force-exclusion {staged_files}
+    sorbet:
+      root: api/
+      glob: "*.rb"
+      run: docker compose run --rm -T --no-deps api bundle exec srb tc
+    packwerk:
+      root: api/
+      glob: "*.rb"
+      run: docker compose run --rm -T --no-deps api bin/packwerk check
+    web-lint:
+      root: web/
+      glob: "*.{ts,tsx}"
+      exclude:
+        - "src/generated/**"
+      run: npx eslint --max-warnings 0 --no-warn-ignored {staged_files} && npx prettier --check {staged_files}
+    web-types:
+      root: web/
+      glob: "*.{ts,tsx}"
+      run: npm run typecheck
+    escalation-check:
+      run: python scripts/escalation_check.py --block
+    rules-report:
+      run: python scripts/rules_scope.py --check-report
+
+pre-push:
+  parallel: false
+  commands:
+    api-ci:
+      run: docker compose run --rm -T api bin/ci
+    web-check:
+      run: npm --prefix web run check
+    ci-check:
+      run: python scripts/ci_check.py

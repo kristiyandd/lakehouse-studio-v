@@ -1,0 +1,7 @@
+external_id,ordered_at,customer_email,customer_name,amount,currency
+A-1,2026-01-02,a@b.co,Ann,"1 234.56",EUR
+A-2,2026-01-02,a@b.co,Ann,(12.00),EUR
+A-3,2026-01-02,a@b.co,Ann,1e3,EUR
+A-4,2026-01-02,a@b.co,Ann,123456789012,EUR
+A-5,2026-01-02,a@b.co,Ann,1.23456,EUR
+00123,2026-01-02,a@b.co,Ann,10.00,EUR

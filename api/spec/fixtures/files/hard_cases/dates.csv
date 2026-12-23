@@ -1,0 +1,5 @@
+external_id,ordered_at,customer_email,customer_name,amount,currency
+T-1,2025-02-29,a@b.co,Ann,1.00,EUR
+T-2,2024-02-29,a@b.co,Ann,1.00,EUR
+T-3,03.04.26,a@b.co,Ann,1.00,EUR
+T-4,45678,a@b.co,Ann,1.00,EUR

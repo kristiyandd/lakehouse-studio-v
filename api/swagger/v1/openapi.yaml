@@ -1,0 +1,803 @@
+---
+openapi: 3.0.3
+info:
+  title: API
+  version: v1
+paths:
+  "/api/v1/imports/{id}/issues":
+    get:
+      summary: Group the problems found
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: problems grouped by code and field
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/IssueGroupsResponse"
+  "/api/v1/imports/{id}/rows":
+    get:
+      summary: Page the rows of an import
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum:
+          - accepted
+          - rejected
+          - ambiguous
+        required: false
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: a page of rows
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/RowsPage"
+        '422':
+          description: an unknown row status
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ApiError"
+  "/api/v1/imports/{id}/resolutions":
+    post:
+      summary: Settle the open questions as rules of the source
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: origin
+        in: header
+        required: true
+        schema:
+          type: string
+      responses:
+        '202':
+          description: saved; the import is inspected again
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Import"
+        '422':
+          description: a value the source cannot use
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ApiError"
+        '409':
+          description: the import is no longer waiting for an answer
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ApiError"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/ResolutionRequest"
+  "/api/v1/imports/{id}/apply":
+    post:
+      summary: Apply a ready import
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: origin
+        in: header
+        required: true
+        schema:
+          type: string
+      responses:
+        '202':
+          description: queued for apply
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Import"
+        '409':
+          description: the import still has open questions
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ApiError"
+  "/api/v1/imports":
+    get:
+      summary: List imports, newest first
+      parameters:
+      - name: source_id
+        in: query
+        required: false
+        schema:
+          type: integer
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: a page of imports
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ImportsPage"
+        '422':
+          description: a parameter is not an id
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ApiError"
+  "/api/v1/imports/{id}":
+    get:
+      summary: Show an import
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: the import, with its dialect and counts
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Import"
+        '404':
+          description: not this user's import
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ApiError"
+  "/api/v1/sources/{source_id}/imports":
+    post:
+      summary: Upload a CSV
+      parameters:
+      - name: source_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      - name: origin
+        in: header
+        required: true
+        schema:
+          type: string
+      responses:
+        '202':
+          description: accepted and queued for inspection
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Import"
+        '415':
+          description: not a text file
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ApiError"
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: file
+        required: true
+  "/api/v1/orders":
+    get:
+      summary: Page the applied orders, customers masked
+      parameters:
+      - name: source_id
+        in: query
+        required: false
+        schema:
+          type: integer
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: a page of orders
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/OrdersPage"
+  "/api/v1/session":
+    get:
+      summary: Show the signed-in user
+      responses:
+        '200':
+          description: signed in
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Session"
+        '401':
+          description: no session
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ApiError"
+    post:
+      summary: Sign in
+      parameters:
+      - name: origin
+        in: header
+        required: true
+        schema:
+          type: string
+      responses:
+        '201':
+          description: signed in
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Session"
+        '401':
+          description: wrong email or password
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ApiError"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - email
+              - password
+              properties:
+                email:
+                  type: string
+                password:
+                  type: string
+              additionalProperties: false
+    delete:
+      summary: Sign out
+      parameters:
+      - name: origin
+        in: header
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: signed out
+  "/api/v1/sources":
+    get:
+      summary: List the user's sources
+      responses:
+        '200':
+          description: the sources, by name
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/SourcesResponse"
+    post:
+      summary: Add a source
+      parameters:
+      - name: origin
+        in: header
+        required: true
+        schema:
+          type: string
+      responses:
+        '201':
+          description: added
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Source"
+        '422':
+          description: the name is blank or taken
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ApiError"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - name
+              properties:
+                name:
+                  type: string
+              additionalProperties: false
+  "/api/v1/status":
+    get:
+      summary: Report that the API is up
+      responses:
+        '200':
+          description: the API answers
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - status
+                - time
+                properties:
+                  status:
+                    type: string
+                    enum:
+                    - ok
+                  time:
+                    type: string
+                    format: date-time
+                additionalProperties: false
+servers:
+- url: "/"
+components:
+  schemas:
+    User:
+      type: object
+      required:
+      - id
+      - email
+      properties:
+        id:
+          type: integer
+        email:
+          type: string
+      additionalProperties: false
+    Session:
+      type: object
+      required:
+      - user
+      properties:
+        user:
+          "$ref": "#/components/schemas/User"
+      additionalProperties: false
+    SourceRules:
+      type: object
+      required: []
+      properties:
+        date_order:
+          type: string
+          enum:
+          - dmy
+          - mdy
+        decimal_mark:
+          type: string
+          enum:
+          - ","
+          - "."
+        encoding:
+          type: string
+          enum:
+          - UTF-8
+          - Windows-1251
+          - Windows-1252
+          - ISO-8859-2
+      additionalProperties: false
+    Source:
+      type: object
+      required:
+      - id
+      - name
+      - rules
+      - imports_count
+      - last_import_at
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        rules:
+          "$ref": "#/components/schemas/SourceRules"
+        imports_count:
+          type: integer
+        last_import_at:
+          type: string
+          format: date-time
+          nullable: true
+      additionalProperties: false
+    Dialect:
+      type: object
+      required:
+      - encoding
+      - encoding_guessed
+      - col_sep
+      - decimal_mark
+      - date_order
+      properties:
+        encoding:
+          type: string
+        encoding_guessed:
+          type: boolean
+        col_sep:
+          type: string
+        decimal_mark:
+          type: string
+          enum:
+          - ","
+          - "."
+        decimal_mark_guessed:
+          type: boolean
+        date_order:
+          type: string
+          enum:
+          - dmy
+          - mdy
+          - ymd
+          - unknown
+      additionalProperties: false
+    Issue:
+      type: object
+      required:
+      - line
+      - field
+      - severity
+      - code
+      - value
+      - hint
+      properties:
+        line:
+          type: integer
+        field:
+          type: string
+        severity:
+          type: string
+          enum:
+          - error
+          - warning
+          - ambiguity
+        code:
+          type: string
+        value:
+          type: string
+          nullable: true
+        hint:
+          type: string
+      additionalProperties: false
+    Import:
+      type: object
+      required:
+      - id
+      - source_id
+      - filename
+      - byte_size
+      - checksum
+      - status
+      - duplicate_of
+      - dialect
+      - counts
+      - file_issues
+      - reconciliation
+      - error
+      - created_at
+      - finished_at
+      properties:
+        id:
+          type: integer
+        source_id:
+          type: integer
+        filename:
+          type: string
+        byte_size:
+          type: integer
+        checksum:
+          type: string
+        status:
+          type: string
+          enum:
+          - queued
+          - inspecting
+          - review
+          - ready
+          - applying
+          - done
+          - failed
+          - duplicate
+          - superseded
+        duplicate_of:
+          type: integer
+          nullable: true
+        dialect:
+          nullable: true
+          allOf:
+          - "$ref": "#/components/schemas/Dialect"
+        counts:
+          type: object
+          required:
+          - rows
+          - accepted
+          - rejected
+          - ambiguous
+          - warnings
+          - to_create
+          - to_update
+          - unchanged
+          - created
+          - updated
+          properties:
+            rows:
+              type: integer
+            accepted:
+              type: integer
+            rejected:
+              type: integer
+            ambiguous:
+              type: integer
+            warnings:
+              type: integer
+            to_create:
+              type: integer
+            to_update:
+              type: integer
+            unchanged:
+              type: integer
+            created:
+              type: integer
+            updated:
+              type: integer
+          additionalProperties: false
+        file_issues:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Issue"
+        reconciliation:
+          nullable: true
+          allOf:
+          - "$ref": "#/components/schemas/Reconciliation"
+        error:
+          type: string
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        finished_at:
+          type: string
+          format: date-time
+          nullable: true
+      additionalProperties: false
+    Order:
+      type: object
+      required:
+      - id
+      - external_id
+      - ordered_on
+      - amount
+      - currency
+      - customer
+      - source_id
+      - import_id
+      - line
+      - updated_at
+      properties:
+        id:
+          type: integer
+        external_id:
+          type: string
+        ordered_on:
+          type: string
+          format: date
+        amount:
+          type: string
+          pattern: "^-?\\d+\\.\\d+$"
+        currency:
+          type: string
+          pattern: "^[A-Z]{3}$"
+        customer:
+          type: object
+          required:
+          - email
+          - name
+          properties:
+            email:
+              type: string
+            name:
+              type: string
+              nullable: true
+          additionalProperties: false
+        source_id:
+          type: integer
+        import_id:
+          type: integer
+        line:
+          type: integer
+        updated_at:
+          type: string
+          format: date-time
+      additionalProperties: false
+    Reconciliation:
+      type: object
+      required:
+      - ok
+      - problems
+      properties:
+        ok:
+          type: boolean
+        problems:
+          type: array
+          items:
+            type: string
+      additionalProperties: false
+    IssueGroup:
+      type: object
+      required:
+      - code
+      - field
+      - severity
+      - hint
+      - count
+      - lines
+      - values
+      properties:
+        code:
+          type: string
+        field:
+          type: string
+        severity:
+          type: string
+          enum:
+          - error
+          - warning
+          - ambiguity
+        hint:
+          type: string
+        count:
+          type: integer
+        lines:
+          type: array
+          items:
+            type: integer
+        values:
+          type: array
+          items:
+            type: string
+            nullable: true
+      additionalProperties: false
+    Row:
+      type: object
+      required:
+      - line
+      - status
+      - change
+      - issues
+      properties:
+        line:
+          type: integer
+        status:
+          type: string
+          enum:
+          - accepted
+          - rejected
+          - ambiguous
+        change:
+          type: string
+          enum:
+          - create
+          - update
+          - same
+          -
+          nullable: true
+        issues:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Issue"
+      additionalProperties: false
+    SourcesResponse:
+      type: object
+      required:
+      - sources
+      properties:
+        sources:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Source"
+      additionalProperties: false
+    ResolutionRequest:
+      type: object
+      required: []
+      properties:
+        date_order:
+          type: string
+          enum:
+          - dmy
+          - mdy
+        decimal_mark:
+          type: string
+          enum:
+          - ","
+          - "."
+        encoding:
+          type: string
+          enum:
+          - UTF-8
+          - Windows-1251
+          - Windows-1252
+          - ISO-8859-2
+      additionalProperties: false
+    ImportsPage:
+      type: object
+      required:
+      - imports
+      - next_cursor
+      properties:
+        imports:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Import"
+        next_cursor:
+          type: string
+          nullable: true
+      additionalProperties: false
+    RowsPage:
+      type: object
+      required:
+      - rows
+      - next_cursor
+      properties:
+        rows:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Row"
+        next_cursor:
+          type: string
+          nullable: true
+      additionalProperties: false
+    OrdersPage:
+      type: object
+      required:
+      - orders
+      - next_cursor
+      properties:
+        orders:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Order"
+        next_cursor:
+          type: string
+          nullable: true
+      additionalProperties: false
+    IssueGroupsResponse:
+      type: object
+      required:
+      - groups
+      properties:
+        groups:
+          type: array
+          items:
+            "$ref": "#/components/schemas/IssueGroup"
+      additionalProperties: false
+    ApiError:
+      type: object
+      required:
+      - error
+      properties:
+        error:
+          type: string
+        details:
+          type: object
+      additionalProperties: false
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: session_id

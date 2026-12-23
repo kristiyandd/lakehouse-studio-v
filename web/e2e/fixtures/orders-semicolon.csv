@@ -1,0 +1,6 @@
+Order ID;Date;E-mail;Customer;Total;Currency
+E2E-1001;03/04/2026;buyer.one@example.test;Test Buyer One;12,50;EUR
+E2E-1002;01/02/2026;buyer.two@example.test;Test Buyer Two;1.045,00;EUR
+E2E-1003;05/06/2026;broken-email;Test Buyer Three;7,25;EUR
+E2E-1002;07/08/2026;buyer.two@example.test;Test Buyer Two;45,00;EUR
+E2E-1004;10/11/2026;buyer.four@example.test;Test Buyer Four;199,90;EUR

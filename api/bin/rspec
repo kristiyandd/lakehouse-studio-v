@@ -1,0 +1,21 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "fileutils"
+require "time"
+
+NOT_A_RUN = %w[--dry-run --help -h --version --init].freeze
+blocked = ARGV & NOT_A_RUN
+abort("bin/rspec refuses #{blocked.join(' ')}: it would not run the examples") if blocked.any?
+
+root = File.expand_path("..", __dir__)
+markers = ENV.fetch("TESTS_MARKER_DIR", File.expand_path("../var", root))
+marker = File.join(markers, "rspec-passed")
+FileUtils.rm_f(marker)
+
+passed = system("bundle", "exec", "rspec", *ARGV, chdir: root)
+if passed
+  FileUtils.mkdir_p(markers)
+  File.write(marker, "#{Time.now.utc.iso8601} #{ARGV.empty? ? 'full' : ARGV.join(' ')}\n")
+end
+exit(passed ? 0 : 1)

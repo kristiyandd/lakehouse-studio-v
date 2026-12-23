@@ -1,0 +1,138 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  api:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      db:
+        image: postgres:18
+        env:
+          POSTGRES_USER: app
+          POSTGRES_PASSWORD: app
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U app" --health-interval 2s --health-retries 30
+    env:
+      DATABASE_HOST: localhost
+      DATABASE_USER: app
+      DATABASE_PASSWORD: app
+      BUNDLE_FROZEN: "true"
+      TESTS_MARKER_DIR: /tmp/markers
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: ruby/setup-ruby@v1.349.0
+        with:
+          working-directory: api
+          bundler-cache: true
+      - run: bin/ci
+      - name: OpenAPI file is up to date
+        env:
+          RAILS_ENV: test
+        run: bin/rails rswag:specs:swaggerize && git diff --exit-code -- swagger
+
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - name: API types are up to date
+        run: npm run gen:api && git diff --exit-code -- src/generated
+      - run: npm run check
+      - run: npm audit --audit-level=high
+
+  e2e:
+    needs: [api, web]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+        working-directory: web
+      - run: npx playwright install --with-deps chromium
+        working-directory: web
+      - run: docker compose up -d --build --wait db api jobs web
+      - run: docker compose exec -T api bin/rails db:prepare
+      - run: npm run e2e
+        working-directory: web
+      - name: End to end on the production build behind nginx
+        run: |
+          docker compose --profile prod up -d --build --wait web-prod
+          E2E_BASE_URL=http://localhost:8080 npm run e2e
+        working-directory: web
+      - if: failure()
+        run: docker compose --profile prod logs --no-color api jobs web web-prod | tail -n 300
+      - if: failure()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: playwright-report
+          path: web/playwright-report
+          retention-days: 7
+
+  alerts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Alert rules parse and pass their tests
+        run: |
+          docker run --rm -v "$PWD/ops/prometheus:/r" -w /r --entrypoint promtool prom/prometheus:v3.17.0 check rules alerts.yml
+          docker run --rm -v "$PWD/ops/prometheus:/r" -w /r --entrypoint promtool prom/prometheus:v3.17.0 test rules alerts_test.yml
+
+  lakehouse:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: docker compose --profile lakehouse build lakehouse
+      - run: docker compose --profile lakehouse run --rm --no-deps lakehouse python -m pytest
+
+  harness:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.13"
+      - run: pip install pytest==9.1.1 pyyaml==6.0.3 ruff==0.17.5
+      - run: python -m pytest tests/scripts -q
+      - run: ruff check scripts tests
+
+  secrets:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

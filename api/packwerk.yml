@@ -1,0 +1,11 @@
+include:
+  - "{app,lib,packs}/**/*.{rb,rake}"
+exclude:
+  - "{bin,node_modules,script,tmp,vendor,sorbet}/**/*"
+package_paths:
+  - "."
+  - "packs/*"
+cache: true
+cache_directory: tmp/cache/packwerk
+require:
+  - packwerk/privacy/checker

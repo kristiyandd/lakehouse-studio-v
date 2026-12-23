@@ -1,0 +1,132 @@
+plugins:
+  - rubocop-rails
+  - rubocop-rspec
+  - rubocop-rspec_rails
+  - rubocop-factory_bot
+  - rubocop-performance
+  - rubocop-sorbet
+
+AllCops:
+  TargetRubyVersion: 4.0
+  TargetRailsVersion: 8.1
+  NewCops: enable
+  SuggestExtensions: false
+  Exclude:
+    - bin/**/*
+    - db/schema.rb
+    - db/*_schema.rb
+    - sorbet/rbi/**/*
+    - vendor/**/*
+    - tmp/**/*
+    - node_modules/**/*
+
+Style/FrozenStringLiteralComment:
+  EnforcedStyle: always_true
+Style/StringLiterals:
+  EnforcedStyle: double_quotes
+Style/StringLiteralsInInterpolation:
+  EnforcedStyle: double_quotes
+Style/Documentation:
+  Enabled: false
+Layout/EndOfLine:
+  EnforcedStyle: lf
+Layout/LineLength:
+  Max: 120
+
+Metrics/MethodLength:
+  Max: 15
+  CountAsOne: [array, hash, heredoc, method_call]
+  Exclude:
+    - db/migrate/**/*
+Metrics/AbcSize:
+  Max: 20
+  Exclude:
+    - db/migrate/**/*
+Metrics/CyclomaticComplexity:
+  Max: 8
+Metrics/PerceivedComplexity:
+  Max: 8
+Metrics/ParameterLists:
+  Max: 5
+  CountKeywordArgs: true
+Metrics/ClassLength:
+  Max: 200
+Metrics/ModuleLength:
+  Max: 200
+Metrics/BlockLength:
+  Exclude:
+    - spec/**/*
+    - config/**/*
+    - db/migrate/**/*
+
+Lint/RescueException:
+  Enabled: true
+Style/RescueStandardError:
+  EnforcedStyle: explicit
+Rails/Output:
+  Enabled: true
+Rails/SkipsModelValidations:
+  Enabled: true
+  Exclude:
+    - packs/records/app/public/records/ledger.rb
+    - packs/imports/app/domain/imports/apply.rb
+    - packs/imports/app/public/imports/review.rb
+    - packs/imports/app/domain/imports/source_hold.rb
+    - packs/imports/app/jobs/imports/sweep_job.rb
+Rails/CreateTableWithTimestamps:
+  Exclude:
+    - db/migrate/*_create_active_storage_tables.active_storage.rb
+    - db/migrate/20261222111300_create_imports.rb
+Rails/FindEach:
+  Enabled: true
+
+Sorbet/ValidSigil:
+  Enabled: true
+  RequireSigilOnAllFiles: true
+  Exclude:
+    - spec/**/*
+    - config/**/*
+    - db/**/*
+Sorbet/StrictSigil:
+  Enabled: true
+  Include:
+    - app/domain/**/*.rb
+    - app/imports/**/*.rb
+    - packs/*/app/domain/**/*.rb
+    - packs/*/app/imports/**/*.rb
+Sorbet/ForbidTUnsafe:
+  Enabled: true
+Sorbet/ForbidTUntyped:
+  Enabled: true
+  Include:
+    - app/domain/**/*.rb
+    - app/imports/**/*.rb
+    - packs/*/app/**/*.rb
+
+RSpec:
+  Language:
+    ExampleGroups:
+      Regular:
+        - path
+        - response
+    Includes:
+      Examples:
+        - run_test!
+
+RSpec/MultipleExpectations:
+  Max: 4
+  Exclude:
+    - spec/requests/*_flow_spec.rb
+RSpec/ExampleLength:
+  Max: 15
+  Exclude:
+    - spec/requests/*_flow_spec.rb
+RSpec/MultipleMemoizedHelpers:
+  Exclude:
+    - spec/requests/*_flow_spec.rb
+    - spec/requests/api/**/*_spec.rb
+RSpec/NestedGroups:
+  Max: 4
+
+Naming/BlockForwarding:
+  EnforcedStyle: explicit

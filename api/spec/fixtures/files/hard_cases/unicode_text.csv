@@ -1,0 +1,4 @@
+external_id,ordered_at,customer_email,customer_name,amount,currency
+X-1,2026-01-02,a@b.co,José,10.00,EUR
+X-2,2026-01-02,a@b.co,👩‍👩‍👧 Shop,10.00,EUR
+X-3,2026-01-02,ivan@exаmple.com,Ivan,1.00,EUR

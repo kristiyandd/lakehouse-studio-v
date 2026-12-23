@@ -1,0 +1,227 @@
+# CSV Triage
+
+## The problem
+
+A shop sends its order export as CSV every week. The file is never clean, and the hard part is not the broken rows.
+It is the rows that look fine and are wrong:
+
+- `03/04/2026` is 3 April in Sofia and 4 March in Ohio. Nothing in the row says which.
+- `1.234` is one thousand two hundred thirty-four, or one point two three four. A file with only such amounts gives
+  no hint.
+- The file says nothing about its encoding. Windows-1251 Cyrillic read as Windows-1252 does not fail; `Иван`
+  becomes `Èâàí`, and the damage is silent. UTF-8 read as Windows-1252 gives `Ð˜Ð²Ð°Ð½`, and some files arrive
+  already saved that way.
+- Next week the same shop sends the same orders again, plus some new ones and a few corrected amounts. Importing it
+  must change exactly those, and importing it twice must change nothing.
+- The file holds customer emails and names, and every copy the system makes is one more place they can leak.
+- Files grow. A 640 000-row export must not take the worker down, and a crash in the middle must not leave half an
+  import or counts that lie.
+
+The naive importer (`CSV.foreach`, `Date.parse`, `create!` per row) gets every one of these wrong. `Date.parse`
+guesses the date order, `"1.234".to_d` guesses the decimal mark, a wrong encoding passes without a sound, a second
+upload duplicates or silently overwrites, and a crash at row 300 000 leaves no way to know what was written.
+
+## What CSV Triage does about it
+
+Every problem in a file is sorted into one of three kinds, and each kind is treated differently:
+
+| Kind | Meaning | What happens to the row |
+|---|---|---|
+| error | the value cannot be right (`31/02/2026`, `abc` as an amount, unknown currency, a repeated order id) | refused |
+| warning | possible but worth a look (negative amount, future date, formula in a cell, a name that looks like mojibake, an email mixing Latin and Cyrillic letters, a probable duplicate under another id) | kept, flagged |
+| ambiguity | two readings, and the file cannot tell which (`03/04/2026`, `1.234`, a file that is not valid UTF-8) | held until someone decides |
+
+An ambiguity is settled **once per source**, not per row: "this shop writes day first" becomes a rule of the source,
+the file is inspected again, and the next upload from that shop is read with the rule. A rule only fills a gap: when
+a file shows its own answer (a `13/04` proves day first), the file wins over the rule.
+
+Before anything is written, the screen shows what applying will do: orders to create, to update, unchanged. The same
+bytes uploaded twice are a duplicate. A new version updates only the orders whose content changed, and an older
+version can be applied again on purpose. Every order keeps the import and line it came from.
+
+## Run it
+
+```sh
+docker compose up -d --wait
+docker compose exec api bin/rails db:seed
+```
+
+Open http://localhost:5173 and sign in as `demo@example.com` / `demo-password-1` (development only). Upload
+`samples/sofia-shop.csv`, confirm the encoding, apply, then upload `samples/sofia-shop-v2.csv`.
+
+The first start installs the gems and npm packages inside the containers, which takes a few minutes. The
+production build of the page runs behind nginx with a strict content policy:
+`docker compose --profile prod up -d --build web-prod`, then http://localhost:8080.
+
+| Step | Result |
+|---|---|
+| `sofia-shop.csv` (Windows-1251, `;`, decimal comma, 12 rows) | review: 6 accepted, 6 refused, 4 with warnings, encoding guessed |
+| confirm Windows-1251 | rule saved on the source, file inspected again, ready |
+| apply | 6 orders created, reconciliation passed |
+| the same file again | duplicate of the first import, nothing written |
+| `sofia-shop-v2.csv` | encoding not asked again; 1 to create, 1 to update, 5 unchanged |
+| `customers` table | ciphertext only |
+
+## How each part of the problem is handled
+
+**Ambiguity is detected, not guessed.** Every outside value goes through strict parsers in the `quality` pack
+before Active Record sees it. The dialect (encoding, separator, decimal mark, date order) is read from a 64 KB
+sample, and each part records whether it was proven or guessed. A guess becomes a question to the user, never a
+silent default. When the sample says UTF-8 but the file is larger, the whole file is scanned for a bad byte, so a
+Windows-1252 `é` on line 2 000 still turns the encoding into a question.
+
+**Re-imports change only what changed.** Each order carries a SHA-256 digest of its content and is unique on
+`(source, external_id)`. Inspection compares digests and marks each row `create`, `update` or `same`; apply writes
+only the first two. The write is one `COPY` into a staging table and one `INSERT ... ON CONFLICT DO UPDATE ...
+WHERE digest IS DISTINCT FROM ...` per 1000 rows, under an advisory lock per source. Every batch also raises a
+write counter on the source in the same transaction. If the counter moved while a file was being inspected, it is
+read again; if it moved after, apply inspects again instead of writing an old diff.
+
+**A crash costs nothing.** Inspect and apply are resumable jobs (`ActiveJob::Continuable`). Each apply batch commits
+its orders, its counts and the last applied line in one transaction, so a job killed at any point resumes after the
+last committed batch and counts nothing twice. An apply holds its source until it is done or failed, also in the
+seconds between two resumes, so no other apply or inspection of the source can slip in. A sweeper restarts any import
+stuck in a stage for 30 minutes. If two copies of one apply job run anyway, each batch locks the import and skips
+the lines another copy already wrote; a test runs them side by side in real threads against Postgres. After the
+last batch, a reconciliation checks the stored orders against the accepted rows and the counts in one query through
+the `records` public API, and the import page shows the result.
+
+**Failures are measured, not only logged.** `GET /metrics` (Prometheus text, bearer token, absent when no token is set)
+reads its numbers from the database at each scrape, so the web and job processes need no shared state: imports by
+status, failed reconciliations, the age of the oldest apply's last update, the waiting and failed jobs.
+`ops/prometheus/alerts.yml` pages on a failed reconciliation and on a failing scrape, and opens a ticket for a
+stalled apply, a queue backlog and failed jobs; its `promtool` tests run with
+`docker run --rm -v "$PWD/ops/prometheus:/r" -w /r --entrypoint promtool prom/prometheus:v3.17.0 test rules
+alerts_test.yml`, and `docker compose --profile metrics up` starts a Prometheus that scrapes the dev API. Each stage
+run that completes also emits a `Rails.event` (`import.stage_ran`: stage, status, rows, seconds), logged as one JSON line.
+
+**Personal data is kept as little as possible.** Emails (deterministic, so they can be looked up) and names are
+encrypted with Active Record Encryption, and so is the copy of a row waiting to be applied. That copy is made only
+for rows that will change something, and it is deleted when its batch is applied. The API masks emails and names,
+issue samples never carry them, and logs filter them.
+
+**Bad data has a catalogue.** `api/spec/fixtures/files/hard_cases/` holds 19 files, each with an expected outcome
+written by hand in `cases.json`: UTF-16 from Excel, a bare `CR` line ending, a header with no rows, an unclosed quote
+on the last line, a 200 KB line, an invalid byte after 64 KB, mojibake, `1 234.56` with a no-break space,
+`(12.00)`, `1e3`, an amount too large for `numeric(15,4)`, 29 February 2025, two-digit years, Excel serial dates,
+combining accents, emoji, a Cyrillic letter inside a Latin email, formulas in every column, 300 customers paying
+9.99 on the same day, 3 000 orders of one customer. One spec runs them all. The JSON is not tied to Ruby, so a future
+Spark port of the checks can run the same cases.
+
+## Measured
+
+640 000 rows, 48.9 MB, 2 % broken lines; then a second version with 1 % of amounts changed. Same machine, Docker
+on Windows, `RUBY_YJIT_ENABLE=1` in the worker. The files come from
+`docker compose exec api ruby script/generate_orders.rb --rows 640000 --bad 0.02 --out tmp/big-v1.csv`, and the
+same command with `--changed 0.01 --out tmp/big-v2.csv`.
+
+| Step | First build | Now (4 runs) |
+|---|---|---|
+| inspect v1 | ~270 s | 88–115 s |
+| apply v1 (627 388 created) | ~390 s | 193–220 s |
+| inspect v2 | ~480 s | 90–112 s |
+| apply v2 (6 310 updated, 621 078 unchanged) | ~130 s | 5.2–6.7 s |
+| `GET` import, issues, rejected rows, orders | up to 1.1 s | 0.21–0.39 s |
+
+Where the time went and what changed it: YJIT and no Sorbet runtime checks in the worker (2x on the checks), `COPY`
+instead of `insert_all` (123 → 42 µs a row), the twin lookup through `unnest` instead of a scan per batch, and apply
+skipping unchanged rows. Parsing CSV is 7 % of inspection, so a faster parser was measured and left out. Details:
+`docs/decisions.md` D13 and D14.
+
+## Moving it to a lakehouse
+
+`lakehouse/` hands applied imports to Spark and Delta Lake without giving the lake database access or personal data.
+
+```sh
+lakehouse/e2e.sh
+```
+
+1. `bin/rails lake:export` writes each import that wrote orders, once, as gzip NDJSON plus a manifest: row count, an
+   order-independent checksum, the file's SHA-256, the source's write counter, whether it reconciled. Emails become
+   an HMAC per user, the content digest (which hashes email and name) another HMAC; names stay out.
+2. The Spark runner (PySpark 4.3, Delta 4.5) checks each batch whole before writing: hash, count, checksum, exact
+   schema (an unexpected field such as `email` is refused), exact decimals and dates. A bad batch goes to
+   `quarantine/` with its reason. A good one is `MERGE`d into `silver/orders` on `(source_id, external_id)`, only
+   where the batch's write counter is higher than the stored row's, so batches can arrive in any order and run any
+   number of times.
+3. After the merge, the batch is reconciled against the table, then logged in `silver/handoff_log`.
+4. The script compares row count and checksum for every source between Postgres and Delta.
+
+| Measured (640 000 rows, local Spark in Docker) | |
+|---|---|
+| export v1 + v2 | 58 s (60 MB gzip for v1, 0.6 MB for v2) |
+| Spark validate + merge + reconcile, both batches | 57 s (621 078 rows from v1; the 6 310 orders v2 changed carry its stamp, so they come in its batch) |
+| Postgres and Delta per source | 627 388 rows and the same checksum; a second run exports nothing and merges nothing (19 s) |
+
+How the parts map: `import_rows` is bronze, `orders` is silver, the upsert is `MERGE INTO`, the diff is what Delta's
+Change Data Feed gives, source rules are a data contract. What has no lakehouse equivalent is the person who settles
+an ambiguity; that step stays in the app. The lake mirrors what Postgres holds, including what a failed import
+wrote part way; each batch says in its manifest whether it reconciled. While an apply is still running its orders
+are in no batch yet, so the per-source comparison is only meaningful when no import of the source is applying.
+
+Failure modes on both sides, how each is detected, and what to do: `docs/runbook.md`.
+
+## Built with
+
+Rails 8.1 API (Ruby 4.0, Postgres 18, Solid Queue) and React 19 + TypeScript (Vite, TanStack Query). The API is
+split into Packwerk packs with privacy on; a pack exposes only `app/public`.
+
+| Pack | Owns |
+|---|---|
+| `quality` | pure Ruby, Sorbet `strict`: dialect detection, strict field parsers, the row checker. No database. |
+| `imports` | sources and their rules, imports, import rows; upload, review, apply, reconcile, lake export; the jobs |
+| `records` | customers and orders, the set-based merge, the audit of stored orders, masking, keyset listing, export reads |
+| `identity` | users and sessions |
+| `platform` | base classes, `COPY` helper, keyset pager |
+
+Security: `httpOnly` `SameSite=Strict` session cookie, `Origin` check on writes, rate limits on sign-in (per account,
+keyed by an HMAC of the email, and more loosely per address) and on upload (per user, so an office behind one address
+does not share one limit), every query scoped to the user (another user's data is a 404), uploads sniffed (zip, PDF,
+NUL bytes refused), bodies over 50 MB refused before reading, formulas stored as text and flagged. The built page
+is served by nginx with a strict content policy, no framing, `nosniff` and `no-referrer` (`web/deploy`).
+
+### How the code was written
+
+The project was built with an AI coding agent working inside a harness of hard checks:
+
+- `.claude/` holds the agent's settings, hooks and skills;
+- `scripts/` holds the Python checks those hooks run:
+  - `escalation_check.py` stops any change to a gate or a dependency until the owner reviews it;
+  - `rules_scope.py` maps each file to the rule doc it falls under;
+- `tests/scripts` tests those checks;
+- `lefthook.yml` runs the same gates before every commit and push.
+
+`docs/api.md`, `data-quality.md`, `database.md`, `performance.md`, `pii.md`, `ruby.md` and `web.md` are the
+checklists the agent applies when it touches those files. A rule's status says whether it was checked against this
+code: `not audited` means it has not been yet. `docs/decisions.md` records the choices made along the way.
+
+## Gates (run on 2026-12-23)
+
+| Gate | Command | Result |
+|---|---|---|
+| API: RuboCop, Sorbet, Tapioca, Packwerk, bundler-audit, Brakeman, database_consistency, RSpec | `docker compose exec api bin/ci` | 9/9 steps; 211 examples; line 99.3 %, branch 93.4 % |
+| Web: tsc, ESLint, Prettier, knip, Vitest | `npm --prefix web run check` | 87 tests; lines 97.0 % |
+| End to end in Chromium with axe | `npm --prefix web run e2e` | 15 passed on the dev server; 16 on the nginx build (`E2E_BASE_URL=http://localhost:8080`), each page checked for blocked content; 90 of 90 over two runs with `--repeat-each=3 --workers=6` |
+| Alert rules | `promtool test rules ops/prometheus/alerts_test.yml` (command above) | 5 rules; SUCCESS |
+| Lakehouse: pytest on local Spark + Delta | `docker compose --profile lakehouse run --rm lakehouse python -m pytest` | 18 passed |
+| API contract: every endpoint's responses checked against `swagger/v1/openapi.yaml`, web types generated from it and compared at compile time | `docker compose exec -e RAILS_ENV=test api bin/rails rswag:specs:swaggerize`, `npm --prefix web run gen:api` | both files unchanged after regeneration |
+| Harness scripts | `python -m pytest tests/scripts` | 571 passed |
+
+## Known limits
+
+- Mixed date orders inside one file are not detected: one `13/04` decides the whole file.
+- A UTF-16 file is recognised by its byte order mark only when it also holds a zero byte, which any line break or
+  ASCII separator brings; a one-cell file of non-Latin text falls back to a guessed code page, and a Windows-1251
+  file that starts with "юя" and holds a stray zero byte is still read as UTF-16.
+- On a phone the orders table scrolls sideways; the order id and date are in view first.
+- A failed import has no retry button; upload the file again.
+- The worker's memory stays near 580 MB on the large file, most of it YJIT and the Rails process, not the data.
+- Numbers come from a development stack on one machine; a production run would differ.
+- Rows deleted from a shop's export are not deleted from orders, here or in the lake.
+- A probable duplicate is missed when its twin is an unchanged row read before a resume: unchanged rows keep no
+  copy of their data, so a resumed inspection cannot compare against them.
+- Rotating `secret_key_base` changes every customer key and digest in the lake; it needs a full re-export.
+- The checks in `quality` run in Ruby only; porting them to Spark is the next phase, with the hard-case catalogue as
+  its test.
+
+Decisions and their reasons: `docs/decisions.md`. Failures and recovery: `docs/runbook.md`.

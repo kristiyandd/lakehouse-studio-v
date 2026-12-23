@@ -1,0 +1,13 @@
+Order ID;Date;E-mail;Customer;Total;Currency;Notes
+S-1001;03/04/2026;ivan.petrov@example.test;Иван Петров;1.299,00;EUR;
+S-1002;05/04/2026;maria@example.test;Мария Георгиева;89,90;EUR;
+S-1003;13/04/2026;not-an-email;Georgi;45,00;EUR;
+S-1004;31/02/2026;anna@example.test;Анна;10,00;EUR;
+S-1005;14/04/2026;anna@example.test;Анна;-25,00;EUR;refund
+S-1002;15/04/2026;maria@example.test;Мария Георгиева;89,90;EUR;
+S-1006;16/04/2027;petar@example.test;Петър;12,00;EUR;
+S-1007;17/04/2026;petar@example.test;=HYPERLINK("http://x");12,00;BGN;
+S-1008;18/04/2026;elena@example.test;Елена;abc;EUR;
+S-1009;19/04/2026;elena@example.test;Елена;20,00;EURO;
+S-1010;03/04/2026;ivan.petrov@example.test;Иван Петров;1.234,50;EUR;
+S-1012;21/04/2026;new@example.test;Нов Клиент;5,00;EUR;

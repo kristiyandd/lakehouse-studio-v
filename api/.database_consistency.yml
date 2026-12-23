@@ -1,0 +1,18 @@
+Records::Customer:
+  email:
+    ColumnPresenceChecker:
+      enabled: false
+    NumericalityConstraintChecker:
+      enabled: false
+  user_id:
+    ColumnPresenceChecker:
+      enabled: false
+    NumericalityConstraintChecker:
+      enabled: false
+Imports::Import:
+  index_imports_one_live_per_checksum:
+    UniqueIndexChecker:
+      enabled: false
+  checksum+source_id:
+    MissingUniqueIndexChecker:
+      enabled: false

@@ -1,0 +1,76 @@
+rule_files: [alerts.yml]
+evaluation_interval: 1m
+
+tests:
+  - interval: 1m
+    input_series:
+      - series: csv_triage_reconciliation_failures
+        values: "0 0 1 1"
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: ImportReconciliationFailed
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: ImportReconciliationFailed
+        exp_alerts:
+          - exp_labels: { severity: page }
+            exp_annotations:
+              summary: "1 done imports have stored orders that do not match their rows"
+              runbook: docs/runbook.md#mismatch-what-to-do
+
+  - interval: 1m
+    input_series:
+      - series: csv_triage_applying_oldest_seconds
+        values: "1500+60x10 0+60x30"
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: ImportApplyStalled
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: ImportApplyStalled
+        exp_alerts:
+          - exp_labels: { severity: ticket }
+            exp_annotations:
+              summary: "An apply went 35m 0s without a batch in the last hour"
+              runbook: docs/runbook.md#failure-modes
+
+  - interval: 1m
+    input_series:
+      - series: csv_triage_applying_oldest_seconds
+        values: "0+60x29 0+60x29"
+    alert_rule_test:
+      - eval_time: 59m
+        alertname: ImportApplyStalled
+        exp_alerts: []
+
+  - interval: 1m
+    input_series:
+      - series: csv_triage_queue_oldest_ready_seconds
+        values: "700x12"
+      - series: csv_triage_failed_jobs
+        values: "1x20"
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: ImportQueueBacklog
+        exp_alerts: []
+      - eval_time: 10m
+        alertname: ImportQueueBacklog
+        exp_alerts:
+          - exp_labels: { severity: ticket }
+            exp_annotations: { summary: "The oldest waiting job has waited 11m 40s" }
+      - eval_time: 15m
+        alertname: ImportJobsFailed
+        exp_alerts:
+          - exp_labels: { severity: ticket }
+            exp_annotations: { summary: "1 jobs failed and nobody retried or discarded them" }
+
+  - interval: 1m
+    input_series:
+      - series: up{job="csv-triage", instance="api:3000"}
+        values: "1 0 0 0 0 0 0"
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: ImportMetricsDown
+        exp_alerts:
+          - exp_labels: { severity: page, job: csv-triage, instance: "api:3000" }
+            exp_annotations: { summary: "Prometheus cannot scrape the CSV Triage API" }

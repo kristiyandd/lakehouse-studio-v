@@ -1,0 +1,397 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "env": {
+    "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1"
+  },
+  "permissions": {
+    "allow": [
+      "Bash(api/bin/rspec *)",
+      "Bash(api/bin/rspec)",
+      "Bash(api/bin/rubocop *)",
+      "Bash(api/bin/rubocop)",
+      "Bash(api/bin/ci)",
+      "Bash(bundle exec srb tc*)",
+      "Bash(bundle exec packwerk *)",
+      "Bash(npm --prefix web *)",
+      "Bash(npx --prefix web playwright *)",
+      "Bash(docker compose up *)",
+      "Bash(docker compose ps*)",
+      "Bash(docker compose logs*)",
+      "Bash(docker compose build*)",
+      "Bash(docker compose run --rm api bin/ci)",
+      "Bash(docker compose run --rm api bin/rspec*)",
+      "Bash(docker compose run --rm -T api bin/rspec*)",
+      "Bash(docker compose run --rm api bin/rubocop*)",
+      "Bash(docker compose run --rm api bundle exec srb tc*)",
+      "Bash(docker compose run --rm api bin/packwerk*)",
+      "Bash(docker compose exec -T api bin/rails db:prepare)",
+      "Bash(python -m pytest tests/scripts*)",
+      "Bash(python scripts/rules_scope.py *)",
+      "Bash(git status *)",
+      "Bash(git diff *)",
+      "Bash(git log *)"
+    ],
+    "ask": [
+      "Bash(git commit *)",
+      "Bash(git push *)",
+      "Bash(git branch *)",
+      "Bash(git checkout *)",
+      "Bash(git switch *)",
+      "Bash(git merge *)",
+      "Bash(git rebase *)",
+      "Bash(git reset *)",
+      "Bash(git stash *)",
+      "Bash(git tag *)",
+      "Bash(git pull *)",
+      "Bash(git restore *)",
+      "Bash(git clean *)",
+      "Bash(git cherry-pick *)",
+      "Bash(git revert *)",
+      "Bash(git rm *)",
+      "Bash(git mv *)",
+      "Bash(git am *)",
+      "Bash(git apply *)",
+      "Bash(git worktree *)",
+      "Bash(git update-ref *)",
+      "Bash(git -C *)",
+      "Bash(git -c *)",
+      "PowerShell(git commit *)",
+      "PowerShell(git push *)",
+      "PowerShell(git branch *)",
+      "PowerShell(git checkout *)",
+      "PowerShell(git switch *)",
+      "PowerShell(git merge *)",
+      "PowerShell(git rebase *)",
+      "PowerShell(git reset *)",
+      "PowerShell(git stash *)",
+      "PowerShell(git tag *)",
+      "PowerShell(git pull *)",
+      "PowerShell(git restore *)",
+      "PowerShell(git clean *)",
+      "PowerShell(git cherry-pick *)",
+      "PowerShell(git revert *)",
+      "PowerShell(git rm *)",
+      "PowerShell(git mv *)",
+      "PowerShell(git am *)",
+      "PowerShell(git apply *)",
+      "PowerShell(git worktree *)",
+      "PowerShell(git update-ref *)",
+      "PowerShell(git -C *)",
+      "PowerShell(git -c *)",
+      "Bash(npm --prefix web install*)",
+      "Bash(npm --prefix web i *)",
+      "Bash(npm --prefix web add *)",
+      "Bash(npm --prefix web uninstall*)",
+      "Bash(npm --prefix web update*)",
+      "Bash(npx --prefix web playwright install --with-deps*)",
+      "Bash(npx --prefix web playwright install-deps*)",
+      "Bash(bundle add *)",
+      "Bash(bundle remove *)",
+      "Bash(bundle update*)",
+      "Bash(bundle lock *)",
+      "Edit(/api/Gemfile)",
+      "Edit(/api/Gemfile.lock)",
+      "Edit(/web/package.json)",
+      "Edit(/web/package-lock.json)",
+      "Edit(/api/config/credentials*)",
+      "Edit(/api/config/initializers/filter_parameter_logging.rb)",
+      "Edit(/api/config/ci.rb)",
+      "Edit(/api/.rubocop.yml)",
+      "Edit(/api/packwerk.yml)",
+      "Edit(/api/package.yml)",
+      "Edit(/api/packs/**/package.yml)",
+      "Edit(/docker-compose.yml)",
+      "Edit(/.github/**)",
+      "Edit(/scripts/**)",
+      "Edit(/.claude/settings.json)",
+      "Edit(/.claude/agents/**)",
+      "Edit(/.claude/skills/**)",
+      "Edit(/.claude/rules/**)",
+      "Edit(/CLAUDE.md)",
+      "Edit(/api/db/migrate/**)",
+      "Bash(docker compose run * bundle add*)",
+      "Bash(docker compose run * bundle remove*)",
+      "Bash(docker compose run * bundle update*)",
+      "Bash(docker compose run * bundle lock*)",
+      "Bash(docker compose run * bundle install*)",
+      "Bash(docker compose exec * bundle add*)",
+      "Bash(docker compose exec * bundle remove*)",
+      "Bash(docker compose exec * bundle update*)",
+      "Bash(docker compose exec * bundle lock*)",
+      "Bash(docker compose exec * bundle install*)",
+      "Bash(docker compose run * npm install*)",
+      "Bash(docker compose run * npm i *)",
+      "Bash(docker compose run * npm uninstall*)",
+      "Bash(docker compose run * npm update*)",
+      "Bash(docker compose exec * npm install*)",
+      "Bash(docker compose exec * npm i *)",
+      "Bash(docker compose exec * npm uninstall*)",
+      "Bash(docker compose exec * npm update*)",
+      "Edit(/api/bin/rspec)",
+      "Edit(/api/.rspec)",
+      "Edit(/api/spec/spec_helper.rb)",
+      "Edit(/api/spec/rails_helper.rb)",
+      "Edit(/api/spec/support/**)",
+      "Edit(/api/sorbet/config)",
+      "Edit(/web/scripts/vitest-marked.mjs)",
+      "Edit(/web/vite.config.ts)",
+      "Edit(/web/eslint.config.ts)",
+      "Edit(/web/tsconfig*.json)",
+      "Edit(/web/knip.json)",
+      "Edit(/web/playwright.config.ts)"
+    ],
+    "deny": [
+      "Read(**/.env)",
+      "Edit(**/.env)",
+      "Read(**/.env.*)",
+      "Edit(**/.env.*)",
+      "Read(/api/config/master.key)",
+      "Edit(/api/config/master.key)",
+      "Read(**/master.key)",
+      "Edit(**/master.key)",
+      "Read(**/credentials/*.key)",
+      "Edit(**/credentials/*.key)",
+      "Read(**/*.key)",
+      "Edit(**/*.key)",
+      "Read(**/*.pem)",
+      "Edit(**/*.pem)",
+      "Edit(/var/**)",
+      "Edit(/scripts/rules_hooks.py)",
+      "Edit(/scripts/rules_scope.py)",
+      "Edit(/scripts/escalation_check.py)",
+      "Edit(/scripts/audit_hooks.py)",
+      "Edit(/scripts/format_hook.py)",
+      "Edit(/lefthook.yml)",
+      "Edit(/.claude/context/**)",
+      "Bash(git push --force*)",
+      "Bash(git push -f*)",
+      "Bash(git push * --force*)",
+      "Bash(git push * -f*)",
+      "Bash(rm -rf *)",
+      "Bash(*db:drop*)",
+      "Bash(*db:reset*)",
+      "Bash(*db:schema:load*)",
+      "Bash(*db:purge*)",
+      "Bash(*credentials:show*)",
+      "Bash(*credentials:edit*)",
+      "Bash(*master.key*)",
+      "Bash(*bin/setup --reset*)",
+      "Bash(*down -v*)",
+      "Bash(*down --volumes*)",
+      "Bash(*volume rm*)",
+      "Bash(touch *var/*-passed*)",
+      "Bash(*> var/*)",
+      "Bash(rm *var/*)",
+      "PowerShell(git push --force*)",
+      "PowerShell(git push -f*)",
+      "PowerShell(git push * --force*)",
+      "PowerShell(git push * -f*)",
+      "PowerShell(rm -rf *)",
+      "PowerShell(*db:drop*)",
+      "PowerShell(*db:reset*)",
+      "PowerShell(*db:schema:load*)",
+      "PowerShell(*db:purge*)",
+      "PowerShell(*credentials:show*)",
+      "PowerShell(*credentials:edit*)",
+      "PowerShell(*master.key*)",
+      "PowerShell(*bin/setup --reset*)",
+      "PowerShell(*down -v*)",
+      "PowerShell(*down --volumes*)",
+      "PowerShell(*volume rm*)",
+      "PowerShell(touch *var/*-passed*)",
+      "PowerShell(*> var/*)",
+      "PowerShell(rm *var/*)"
+    ]
+  },
+  "sandbox": {
+    "enabled": true,
+    "filesystem": {
+      "allowWrite": [
+        "~/.bundle",
+        "~/.gem",
+        "~/.npm",
+        "~/.cache/rubocop_cache"
+      ]
+    },
+    "network": {
+      "allowedDomains": [
+        "rubygems.org",
+        "index.rubygems.org",
+        "registry.npmjs.org",
+        "github.com",
+        "*.githubusercontent.com"
+      ]
+    }
+  },
+  "attribution": {
+    "commit": "",
+    "pr": ""
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/scripts/rules_hooks.py",
+              "session"
+            ],
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/scripts/rules_hooks.py",
+              "stop"
+            ],
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "ExitPlanMode",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/scripts/rules_hooks.py",
+              "plan"
+            ],
+            "timeout": 15,
+            "onFailure": "block"
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/scripts/rules_hooks.py",
+              "edit"
+            ],
+            "timeout": 15,
+            "onFailure": "block"
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/scripts/audit_hooks.py",
+              "command"
+            ],
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "ExitPlanMode",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/scripts/rules_hooks.py",
+              "planned"
+            ],
+            "timeout": 15
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/scripts/rules_hooks.py",
+              "post"
+            ],
+            "timeout": 15
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/scripts/format_hook.py"
+            ],
+            "timeout": 30
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/scripts/rules_hooks.py",
+              "shell"
+            ],
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "PermissionDenied": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/scripts/audit_hooks.py",
+              "denied"
+            ],
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "matcher": "permission_prompt|idle_prompt|agent_needs_input",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/scripts/audit_hooks.py",
+              "notify"
+            ],
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
